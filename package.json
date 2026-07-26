@@ -1,0 +1,27 @@
+{
+  "name": "stock-screener-scraper",
+  "version": "1.0.0",
+  "description": "Scrapes Screener.in for stock data and filters based on FII investors",
+  "main": "server.js",
+  "scripts": {
+    "dev": "npx concurrently \"node server.js\" \"npm --prefix react run dev\"",
+    "start": "node server.js",
+    "client": "npm --prefix react run dev",
+    "client:build": "npm --prefix react run build",
+    "app": "npm --prefix app start",
+    "app:android": "npm --prefix app run android",
+    "app:ios": "npm --prefix app run ios"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "dependencies": {
+    "axios": "^1.7.2",
+    "cheerio": "^1.0.0",
+    "concurrently": "^8.2.2",
+    "cors": "^2.8.6",
+    "express": "^4.19.2",
+    "multer": "^1.4.5-lts.1",
+    "xlsx": "^0.18.5"
+  }
+}

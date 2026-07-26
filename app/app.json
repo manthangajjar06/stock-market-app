@@ -1,0 +1,17 @@
+{
+  "expo": {
+    "name": "Stock FII Screener",
+    "slug": "stock-fii-screener-app",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.stockscreener.app"
+    },
+    "android": {
+      "package": "com.stockscreener.app",
+      "usesCleartextTraffic": true
+    }
+  }
+}
