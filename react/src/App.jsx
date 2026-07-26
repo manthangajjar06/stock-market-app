@@ -32,7 +32,7 @@ export default function App() {
     // Initial data fetch on load
     useEffect(() => {
         // Load initial persistent results
-        fetch(getApiUrl('/api/results'))
+        fetch(getApiUrl('/api/results'), { credentials: 'include' })
             .then(res => res.ok ? res.json() : [])
             .then(data => {
                 if (Array.isArray(data) && data.length > 0) {
@@ -42,13 +42,13 @@ export default function App() {
             .catch(err => console.error('Failed to fetch results:', err));
 
         // Load US market data
-        fetch(getApiUrl('/api/us-market'))
+        fetch(getApiUrl('/api/us-market'), { credentials: 'include' })
             .then(res => res.ok ? res.json() : { error: true })
             .then(data => setUsMarket({ loading: false, ...data }))
             .catch(err => setUsMarket({ loading: false, error: true }));
 
         // Load SG market data
-        fetch(getApiUrl('/api/sg-market'))
+        fetch(getApiUrl('/api/sg-market'), { credentials: 'include' })
             .then(res => res.ok ? res.json() : { error: true })
             .then(data => setSgMarket({ loading: false, ...data }))
             .catch(err => setSgMarket({ loading: false, error: true }));
@@ -95,14 +95,17 @@ export default function App() {
         try {
             const response = await fetch(getApiUrl('/api/scrape'), {
                 method: 'POST',
-                body: formData
+                body: formData,
+                credentials: 'include'
             });
 
             const data = await response.json();
             if (!response.ok) throw new Error(data.error || 'Failed to initiate job');
 
-            // Establish SSE connection
-            const eventSource = new EventSource(getApiUrl(`/api/stream/${data.jobId}`));
+            // Establish SSE connection WITH credentials (cross-origin cookies)
+            const eventSource = new EventSource(getApiUrl(`/api/stream/${data.jobId}`), {
+                withCredentials: true
+            });
             eventSourceRef.current = eventSource;
 
             eventSource.addEventListener('progress', (e) => {
@@ -186,7 +189,7 @@ export default function App() {
         setFailedStocks([]);
         setErrorMsg('');
         try {
-            await fetch(getApiUrl('/api/clear-cache'), { method: 'POST' });
+            await fetch(getApiUrl('/api/clear-cache'), { method: 'POST', credentials: 'include' });
         } catch (err) {
             console.error('Failed to clear cache:', err);
         }
