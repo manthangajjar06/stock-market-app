@@ -102,8 +102,9 @@ export default function App() {
             const data = await response.json();
             if (!response.ok) throw new Error(data.error || 'Failed to initiate job');
 
-            // Establish SSE connection WITH credentials (cross-origin cookies)
-            const eventSource = new EventSource(getApiUrl(`/api/stream/${data.jobId}`), {
+            // Establish SSE connection with explicit sessionId fallback for cross-domain Web streams
+            const sseUrl = getApiUrl(`/api/stream/${data.jobId}?sessionId=${data.sessionId || ''}`);
+            const eventSource = new EventSource(sseUrl, {
                 withCredentials: true
             });
             eventSourceRef.current = eventSource;

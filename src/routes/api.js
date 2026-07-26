@@ -35,6 +35,8 @@ router.use((req, res, next) => {
     let sessionId;
     if (req.headers['x-session-id']) {
         sessionId = String(req.headers['x-session-id']).trim();
+    } else if (req.query && req.query.sessionId) {
+        sessionId = String(req.query.sessionId).trim();
     } else if (req.headers.cookie) {
         const match = req.headers.cookie.match(/(?:^|;\s*)sessionId=([^;]+)/);
         if (match) {
@@ -43,7 +45,7 @@ router.use((req, res, next) => {
     }
     if (!sessionId) {
         sessionId = crypto.randomUUID();
-        res.cookie('sessionId', sessionId, { httpOnly: true, sameSite: 'lax', path: '/' });
+        res.cookie('sessionId', sessionId, { httpOnly: true, sameSite: 'none', secure: true, path: '/' });
     }
     req.sessionId = sessionId;
     next();
@@ -116,7 +118,7 @@ router.post('/api/scrape', handleUpload, async (req, res) => {
         const jobId = crypto.randomUUID();
         jobs.set(jobId, { symbols, filters, sessionId: req.sessionId, createdAt: Date.now() });
 
-        res.json({ jobId });
+        res.json({ jobId, sessionId: req.sessionId });
 
     } catch (error) {
         console.error('Error initiating job:', error);
