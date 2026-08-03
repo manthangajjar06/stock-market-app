@@ -142,7 +142,21 @@ function MainAppContent() {
             });
             eventSourceRef.current = eventSource;
 
+            let errorGraceTimer: ReturnType<typeof setTimeout> | null = null;
+
+            const clearErrorGrace = () => {
+                if (errorGraceTimer) {
+                    clearTimeout(errorGraceTimer);
+                    errorGraceTimer = null;
+                }
+            };
+
+            ['open', 'progress', 'result'].forEach(type => {
+                eventSource.addEventListener(type as any, clearErrorGrace);
+            });
+
             eventSource.addEventListener('progress', (e: any) => {
+                clearErrorGrace();
                 if (!e.data) return;
                 try {
                     const res = JSON.parse(e.data);
@@ -158,6 +172,7 @@ function MainAppContent() {
             });
 
             eventSource.addEventListener('scrape_error', (e: any) => {
+                clearErrorGrace();
                 if (!e.data) return;
                 try {
                     const errData = JSON.parse(e.data);
@@ -168,6 +183,7 @@ function MainAppContent() {
             });
 
             eventSource.addEventListener('result', (e: any) => {
+                clearErrorGrace();
                 if (!e.data) return;
                 try {
                     const stock = JSON.parse(e.data);
@@ -181,6 +197,7 @@ function MainAppContent() {
             });
 
             eventSource.addEventListener('complete', (e: any) => {
+                clearErrorGrace();
                 eventSource.close();
                 setIsSubmitting(false);
 
@@ -212,18 +229,23 @@ function MainAppContent() {
             });
 
             eventSource.addEventListener('error', (e: any) => {
-                eventSource.close();
-                setIsSubmitting(false);
-                setProgressState(prev => ({ ...prev, active: false }));
-                if (e.data) {
-                    try {
-                        setErrorMsg(JSON.parse(e.data).message);
-                    } catch (err) {
-                        setErrorMsg('Stream connection error');
+                if (errorGraceTimer) return;
+
+                errorGraceTimer = setTimeout(() => {
+                    eventSource.close();
+                    setIsSubmitting(false);
+                    setProgressState(prev => ({ ...prev, active: false }));
+                    if (e.data) {
+                        try {
+                            setErrorMsg(JSON.parse(e.data).message);
+                        } catch (err) {
+                            setErrorMsg('Stream connection error');
+                        }
+                    } else {
+                        setErrorMsg('Stream connection closed unexpectedly');
                     }
-                } else {
-                    setErrorMsg('Stream connection closed unexpectedly');
-                }
+                    errorGraceTimer = null;
+                }, 5000);
             });
 
         } catch (err: any) {

@@ -109,6 +109,19 @@ export default function App() {
             });
             eventSourceRef.current = eventSource;
 
+            let errorGraceTimer = null;
+
+            const clearErrorGrace = () => {
+                if (errorGraceTimer) {
+                    clearTimeout(errorGraceTimer);
+                    errorGraceTimer = null;
+                }
+            };
+
+            ['open', 'progress', 'result'].forEach(type => {
+                eventSource.addEventListener(type, clearErrorGrace);
+            });
+
             eventSource.addEventListener('progress', (e) => {
                 const res = JSON.parse(e.data);
                 const percent = Math.round((res.processed / res.total) * 100);
@@ -133,6 +146,7 @@ export default function App() {
             });
 
             eventSource.addEventListener('complete', (e) => {
+                clearErrorGrace();
                 eventSource.close();
                 setIsSubmitting(false);
 
@@ -164,18 +178,23 @@ export default function App() {
             });
 
             eventSource.addEventListener('error', (e) => {
-                eventSource.close();
-                setIsSubmitting(false);
-                setProgressState(prev => ({ ...prev, active: false }));
-                if (e.data) {
-                    try {
-                        setErrorMsg(JSON.parse(e.data).message);
-                    } catch (err) {
-                        setErrorMsg('Stream connection error');
+                if (errorGraceTimer) return;
+
+                errorGraceTimer = setTimeout(() => {
+                    eventSource.close();
+                    setIsSubmitting(false);
+                    setProgressState(prev => ({ ...prev, active: false }));
+                    if (e.data) {
+                        try {
+                            setErrorMsg(JSON.parse(e.data).message);
+                        } catch (err) {
+                            setErrorMsg('Stream connection error');
+                        }
+                    } else {
+                        setErrorMsg('Stream connection closed unexpectedly');
                     }
-                } else {
-                    setErrorMsg('Stream connection closed unexpectedly');
-                }
+                    errorGraceTimer = null;
+                }, 5000);
             });
 
         } catch (err) {
@@ -212,21 +231,21 @@ export default function App() {
     return (
         <ThemeProvider>
             <div>
-                <Header 
-                    usMarket={usMarket} 
-                    sgMarket={sgMarket} 
+                <Header
+                    usMarket={usMarket}
+                    sgMarket={sgMarket}
                     onOpenSectorModal={handleOpenSectorModal}
                 />
 
                 <div className="container">
                     <main>
-                        <ScrapeForm 
-                            onSubmitJob={handleStartJob} 
-                            isSubmitting={isSubmitting} 
+                        <ScrapeForm
+                            onSubmitJob={handleStartJob}
+                            isSubmitting={isSubmitting}
                         />
 
                         {progressState.active && (
-                            <ProgressBar 
+                            <ProgressBar
                                 progress={progressState.progress}
                                 progressText={progressState.text}
                                 isComplete={progressState.isComplete}
@@ -239,13 +258,13 @@ export default function App() {
                             </div>
                         )}
 
-                        <ResultsGrid 
+                        <ResultsGrid
                             results={allResults}
                             onClear={handleClearDashboard}
                             onSelectStock={(stock) => setSelectedStock(stock)}
                         />
 
-                        <FailedSection 
+                        <FailedSection
                             failedStocks={failedStocks}
                             onRetry={handleRetryFailed}
                         />
@@ -253,14 +272,14 @@ export default function App() {
                 </div>
 
                 {selectedStock && (
-                    <StockDetailModal 
+                    <StockDetailModal
                         stock={selectedStock}
                         onClose={() => setSelectedStock(null)}
                     />
                 )}
 
                 {sectorModalState && (
-                    <SectorModal 
+                    <SectorModal
                         marketName={sectorModalState.name}
                         marketData={sectorModalState.data}
                         onClose={() => setSectorModalState(null)}
