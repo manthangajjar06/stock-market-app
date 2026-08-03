@@ -1,8 +1,7 @@
 import { Platform } from 'react-native';
 import Constants from 'expo-constants';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 
-const API_URL_KEY = 'STOCK_SCREENER_CUSTOM_API_URL';
+const HARDCODED_API_URL = 'https://stock-market-app-np9r.onrender.com';
 
 const extractIp = (str: any): string | null => {
     if (!str || typeof str !== 'string') return null;
@@ -10,10 +9,18 @@ const extractIp = (str: any): string | null => {
     return match ? match[0] : null;
 };
 
-const getDefaultApiUrl = (): string => {
+const getEnvApiUrl = (): string | null => {
+    if (process.env.EXPO_PUBLIC_API_URL && process.env.EXPO_PUBLIC_API_URL.trim()) {
+        return process.env.EXPO_PUBLIC_API_URL.trim().replace(/\/+$/, '');
+    }
+    return null;
+};
+
+const getAutoDetectedUrl = (): string => {
     try {
         const c = Constants as any;
         const candidates = [
+            c.expoConfig?.extra?.apiUrl,
             c.expoConfig?.hostUri,
             c.linkingUri,
             c.experienceUrl,
@@ -35,29 +42,10 @@ const getDefaultApiUrl = (): string => {
     return Platform.OS === 'android' ? 'http://10.0.2.2:3000' : 'http://localhost:3000';
 };
 
-let API_BASE_URL: string = getDefaultApiUrl();
+const API_BASE_URL: string = getEnvApiUrl() ?? HARDCODED_API_URL;
 
 export const initApiUrl = async (): Promise<string> => {
-    try {
-        const savedUrl = await AsyncStorage.getItem(API_URL_KEY);
-        if (savedUrl && savedUrl.trim()) {
-            API_BASE_URL = savedUrl.trim().replace(/\/+$/, '');
-        }
-    } catch (e) {
-        console.error('Failed to load saved API URL:', e);
-    }
     return API_BASE_URL;
-};
-
-export const setCustomApiUrl = async (url: string): Promise<void> => {
-    if (url && url.trim()) {
-        API_BASE_URL = url.trim().replace(/\/+$/, '');
-        try {
-            await AsyncStorage.setItem(API_URL_KEY, API_BASE_URL);
-        } catch (e) {
-            console.error('Failed to persist API URL:', e);
-        }
-    }
 };
 
 export const getApiUrl = (path: string = ''): string => {
@@ -67,6 +55,6 @@ export const getApiUrl = (path: string = ''): string => {
 
 export default {
     initApiUrl,
-    getApiUrl,
-    setCustomApiUrl
+    getApiUrl
 };
+

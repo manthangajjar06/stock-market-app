@@ -10,7 +10,7 @@ import FailedSection from './src/components/FailedSection';
 import StockDetailModal from './src/components/StockDetailModal';
 import SectorModal from './src/components/SectorModal';
 import { ThemeProvider, useTheme } from './src/context/ThemeContext';
-import { getApiUrl, setCustomApiUrl, initApiUrl } from './src/config';
+import { getApiUrl, initApiUrl } from './src/config';
 import { getOrInitSessionId } from './src/services/session';
 import { apiGet, apiPost, getHeaders } from './src/services/api';
 import { Stock, MarketData, ScrapeJobParams, ProgressState } from './src/types';
@@ -25,7 +25,6 @@ function MainAppContent() {
     const [failedStocks, setFailedStocks] = useState<string[]>([]);
     const [usMarket, setUsMarket] = useState<MarketData>({ loading: true });
     const [sgMarket, setSgMarket] = useState<MarketData>({ loading: true });
-    const [serverUrl, setServerUrl] = useState<string>(getApiUrl(''));
 
     const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
     const [progressState, setProgressState] = useState<ProgressState>({
@@ -40,6 +39,14 @@ function MainAppContent() {
     const [sectorModalState, setSectorModalState] = useState<{ name: string; data: MarketData } | null>(null);
 
     const eventSourceRef = useRef<EventSource<SSECustomEvents> | null>(null);
+    const errorGraceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+    const clearErrorGrace = () => {
+        if (errorGraceTimerRef.current) {
+            clearTimeout(errorGraceTimerRef.current);
+            errorGraceTimerRef.current = null;
+        }
+    };
 
     const loadInitialData = async () => {
         try {
@@ -65,9 +72,9 @@ function MainAppContent() {
         const initializeApp = async () => {
             try {
                 await initApiUrl();
+                console.log('[DEBUG] Resolved API URL:', getApiUrl(''));
                 await getOrInitSessionId();
                 if (isMounted) {
-                    setServerUrl(getApiUrl(''));
                     setIsReady(true);
                     await loadInitialData();
                 }
@@ -81,19 +88,15 @@ function MainAppContent() {
 
         return () => {
             isMounted = false;
+            clearErrorGrace();
             if (eventSourceRef.current) {
                 eventSourceRef.current.close();
             }
         };
     }, []);
 
-    const handleUpdateServerUrl = async (newUrl: string) => {
-        await setCustomApiUrl(newUrl);
-        setServerUrl(getApiUrl(''));
-        loadInitialData();
-    };
-
     const handleStartJob = async ({ filters, file, symbols, useNifty100 }: ScrapeJobParams) => {
+        clearErrorGrace();
         if (eventSourceRef.current) {
             eventSourceRef.current.close();
         }
@@ -130,37 +133,43 @@ function MainAppContent() {
                 }
             }
 
-            // Fix fetch boundary error: apiPost sends X-Session-Id without setting Content-Type
             const response = await apiPost('/api/scrape', formData, true);
-            const data = await response.json();
+            const responseText = await response.text();
+            let data: any = {};
+            try {
+                data = JSON.parse(responseText);
+            } catch (jsonErr) {
+                if (!response.ok) {
+                    throw new Error(`Server returned HTTP ${response.status}: ${response.statusText || 'Unavailable'}`);
+                }
+                throw new Error('Invalid JSON response from server');
+            }
+
             if (!response.ok) throw new Error(data.error || 'Failed to initiate job');
 
-            // Establish exact 1-to-1 EventSource connection with X-Session-Id header
-            const streamUrl = getApiUrl(`/api/stream/${data.jobId}`);
+            // Establish exact 1-to-1 EventSource connection with X-Session-Id header and query param fallback
+            const streamUrl = getApiUrl(`/api/stream/${data.jobId}?sessionId=${data.sessionId || ''}`);
             const eventSource = new EventSource<SSECustomEvents>(streamUrl, {
-                headers: getHeaders()
+                headers: getHeaders(),
+                pollingInterval: 3000
             });
             eventSourceRef.current = eventSource;
 
-            let errorGraceTimer: ReturnType<typeof setTimeout> | null = null;
-
-            const clearErrorGrace = () => {
-                if (errorGraceTimer) {
-                    clearTimeout(errorGraceTimer);
-                    errorGraceTimer = null;
-                }
-            };
-
             ['open', 'progress', 'result'].forEach(type => {
-                eventSource.addEventListener(type as any, clearErrorGrace);
+                eventSource.addEventListener(type as any, () => {
+                    if (eventSourceRef.current === eventSource) {
+                        clearErrorGrace();
+                    }
+                });
             });
 
             eventSource.addEventListener('progress', (e: any) => {
+                if (eventSourceRef.current !== eventSource) return;
                 clearErrorGrace();
                 if (!e.data) return;
                 try {
                     const res = JSON.parse(e.data);
-                    const percent = Math.round((res.processed / res.total) * 100);
+                    const percent = res.total > 0 ? Math.round((res.processed / res.total) * 100) : 0;
                     setProgressState(prev => ({
                         ...prev,
                         progress: percent,
@@ -172,6 +181,7 @@ function MainAppContent() {
             });
 
             eventSource.addEventListener('scrape_error', (e: any) => {
+                if (eventSourceRef.current !== eventSource) return;
                 clearErrorGrace();
                 if (!e.data) return;
                 try {
@@ -183,6 +193,7 @@ function MainAppContent() {
             });
 
             eventSource.addEventListener('result', (e: any) => {
+                if (eventSourceRef.current !== eventSource) return;
                 clearErrorGrace();
                 if (!e.data) return;
                 try {
@@ -197,6 +208,7 @@ function MainAppContent() {
             });
 
             eventSource.addEventListener('complete', (e: any) => {
+                if (eventSourceRef.current !== eventSource) return;
                 clearErrorGrace();
                 eventSource.close();
                 setIsSubmitting(false);
@@ -229,23 +241,27 @@ function MainAppContent() {
             });
 
             eventSource.addEventListener('error', (e: any) => {
-                if (errorGraceTimer) return;
+                if (eventSourceRef.current !== eventSource) return;
+                if (errorGraceTimerRef.current) return;
 
-                errorGraceTimer = setTimeout(() => {
-                    eventSource.close();
-                    setIsSubmitting(false);
-                    setProgressState(prev => ({ ...prev, active: false }));
-                    if (e.data) {
-                        try {
-                            setErrorMsg(JSON.parse(e.data).message);
-                        } catch (err) {
-                            setErrorMsg('Stream connection error');
+                errorGraceTimerRef.current = setTimeout(() => {
+                    if (eventSourceRef.current === eventSource) {
+                        eventSource.close();
+                        eventSourceRef.current = null;
+                        setIsSubmitting(false);
+                        setProgressState(prev => ({ ...prev, active: false }));
+                        if (e.data) {
+                            try {
+                                setErrorMsg(JSON.parse(e.data).message);
+                            } catch (err) {
+                                setErrorMsg('Stream connection error');
+                            }
+                        } else {
+                            setErrorMsg('Stream connection closed unexpectedly');
                         }
-                    } else {
-                        setErrorMsg('Stream connection closed unexpectedly');
                     }
-                    errorGraceTimer = null;
-                }, 5000);
+                    errorGraceTimerRef.current = null;
+                }, 9000);
             });
 
         } catch (err: any) {
@@ -256,6 +272,13 @@ function MainAppContent() {
     };
 
     const handleClearDashboard = async () => {
+        if (eventSourceRef.current) {
+            eventSourceRef.current.close();
+            eventSourceRef.current = null;
+        }
+        clearErrorGrace();
+        setIsSubmitting(false);
+        setProgressState(prev => ({ ...prev, active: false }));
         setAllResults([]);
         setFailedStocks([]);
         setErrorMsg('');
@@ -292,8 +315,6 @@ function MainAppContent() {
                 usMarket={usMarket}
                 sgMarket={sgMarket}
                 onOpenSectorModal={handleOpenSectorModal}
-                currentServerUrl={serverUrl}
-                onUpdateServerUrl={handleUpdateServerUrl}
             />
 
             <ScrollView style={styles.scrollContent} showsVerticalScrollIndicator={false}>

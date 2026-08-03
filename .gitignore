@@ -28,3 +28,10 @@ backup/
 Thumbs.db
 .vscode/
 .idea/
+
+# Environment variables (Secrets & Local Configs)
+.env
+*.env
+.env.*
+!.env.example
+

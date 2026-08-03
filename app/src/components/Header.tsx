@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, TextInput, Modal } from 'react-native';
+import React from 'react';
+import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../context/ThemeContext';
@@ -9,21 +9,15 @@ interface HeaderProps {
     usMarket: MarketData;
     sgMarket: MarketData;
     onOpenSectorModal: (name: string, marketData: MarketData) => void;
-    currentServerUrl: string;
-    onUpdateServerUrl: (newUrl: string) => void;
 }
 
 export default function Header({ 
     usMarket, 
     sgMarket, 
-    onOpenSectorModal, 
-    currentServerUrl, 
-    onUpdateServerUrl 
+    onOpenSectorModal 
 }: HeaderProps) {
     const insets = useSafeAreaInsets();
     const { theme, toggleTheme, colors } = useTheme();
-    const [ipModalVisible, setIpModalVisible] = useState(false);
-    const [tempUrl, setTempUrl] = useState(currentServerUrl || '');
 
     const renderMarketValue = (marketData: MarketData) => {
         if (!marketData || marketData.loading) {
@@ -39,11 +33,6 @@ export default function Header({
         return <Text style={[styles.marketValueText, { color }]}>{displayStr}</Text>;
     };
 
-    const handleSaveUrl = () => {
-        onUpdateServerUrl(tempUrl);
-        setIpModalVisible(false);
-    };
-
     return (
         <View style={[styles.headerContainer, { backgroundColor: colors.bgSecondary, borderBottomColor: colors.cardBorder, paddingTop: Math.max(insets.top, 16) }]}>
             <View style={styles.topRow}>
@@ -56,14 +45,6 @@ export default function Header({
                 </View>
 
                 <View style={styles.actionsGroup}>
-                    <TouchableOpacity 
-                        style={[styles.iconBtn, { backgroundColor: colors.btnBg }]} 
-                        onPress={() => setIpModalVisible(true)}
-                        activeOpacity={0.7}
-                    >
-                        <Ionicons name="wifi-outline" size={20} color={colors.textPrimary} />
-                    </TouchableOpacity>
-
                     <TouchableOpacity 
                         style={[styles.iconBtn, { backgroundColor: colors.btnBg }]} 
                         onPress={toggleTheme}
@@ -94,45 +75,6 @@ export default function Header({
                     {renderMarketValue(sgMarket)}
                 </TouchableOpacity>
             </View>
-
-            {/* Server IP Config Modal */}
-            <Modal
-                visible={ipModalVisible}
-                transparent={true}
-                animationType="fade"
-                onRequestClose={() => setIpModalVisible(false)}
-            >
-                <View style={styles.modalOverlay}>
-                    <View style={[styles.modalBox, { backgroundColor: colors.cardBg, borderColor: colors.cardBorder }]}>
-                        <Text style={[styles.modalTitleText, { color: colors.textPrimary }]}>Backend Server IP Configuration</Text>
-                        <Text style={[styles.modalDescText, { color: colors.textSecondary }]}>
-                            Enter your PC's IP address (e.g. http://192.168.1.15:3000) so Expo Go can connect to server.js:
-                        </Text>
-                        <TextInput 
-                            style={[styles.ipInput, { backgroundColor: colors.inputBg, borderColor: colors.inputBorder, color: colors.textPrimary }]}
-                            value={tempUrl}
-                            onChangeText={setTempUrl}
-                            placeholder="http://192.168.x.x:3000"
-                            placeholderTextColor={colors.textSecondary}
-                            autoCapitalize="none"
-                        />
-                        <View style={styles.modalBtnsRow}>
-                            <TouchableOpacity 
-                                style={[styles.modalBtn, { backgroundColor: colors.btnBg }]} 
-                                onPress={() => setIpModalVisible(false)}
-                            >
-                                <Text style={{ color: colors.textPrimary }}>Cancel</Text>
-                            </TouchableOpacity>
-                            <TouchableOpacity 
-                                style={[styles.modalBtn, { backgroundColor: colors.accentColor }]} 
-                                onPress={handleSaveUrl}
-                            >
-                                <Text style={{ color: '#FFF', fontWeight: 'bold' }}>Save & Connect</Text>
-                            </TouchableOpacity>
-                        </View>
-                    </View>
-                </View>
-            </Modal>
         </View>
     );
 }
