@@ -11,7 +11,8 @@
     },
     "android": {
       "package": "com.stockscreener.app",
-      "usesCleartextTraffic": true
+      "usesCleartextTraffic": true,
+      "edgeToEdgeEnabled": true
     },
     "extra": {
       "eas": {

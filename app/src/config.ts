@@ -42,7 +42,14 @@ const getAutoDetectedUrl = (): string => {
     return Platform.OS === 'android' ? 'http://10.0.2.2:3000' : 'http://localhost:3000';
 };
 
-const API_BASE_URL: string = getEnvApiUrl() ?? HARDCODED_API_URL;
+const isRunningInExpoGo = (): boolean => {
+    return (Constants as any).appOwnership === 'expo';
+};
+
+const API_BASE_URL: string =
+    getEnvApiUrl() ??
+    (isRunningInExpoGo() ? getAutoDetectedUrl() : null) ??
+    HARDCODED_API_URL;
 
 export const initApiUrl = async (): Promise<string> => {
     return API_BASE_URL;

@@ -34,7 +34,7 @@ export default function Header({
     };
 
     return (
-        <View style={[styles.headerContainer, { backgroundColor: colors.bgSecondary, borderBottomColor: colors.cardBorder, paddingTop: Math.max(insets.top, 16) }]}>
+        <View style={[styles.headerContainer, { backgroundColor: colors.bgSecondary, borderBottomColor: colors.cardBorder, paddingTop: Math.max(insets.top + 8, 16) }]}>
             <View style={styles.topRow}>
                 <View style={styles.brandGroup}>
                     <View style={[styles.logoIcon, { backgroundColor: colors.accentColor }]} />

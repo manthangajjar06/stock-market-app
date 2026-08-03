@@ -15,6 +15,9 @@ export default function App() {
     const [usMarket, setUsMarket] = useState({ loading: true });
     const [sgMarket, setSgMarket] = useState({ loading: true });
 
+    const [lastFilters, setLastFilters] = useState([
+        'Government of Singapore', 'Europacific Growth Fund', 'Goldman Sachs'
+    ]);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [progressState, setProgressState] = useState({
         active: false,
@@ -61,6 +64,7 @@ export default function App() {
     }, []);
 
     const handleStartJob = async ({ filters, file, symbols, useNifty100 }) => {
+        setLastFilters(filters);
         if (eventSourceRef.current) {
             eventSourceRef.current.close();
         }
@@ -102,51 +106,73 @@ export default function App() {
             const data = await response.json();
             if (!response.ok) throw new Error(data.error || 'Failed to initiate job');
 
-            // Establish SSE connection with explicit sessionId fallback for cross-domain Web streams
-            const sseUrl = getApiUrl(`/api/stream/${data.jobId}?sessionId=${data.sessionId || ''}`);
-            const eventSource = new EventSource(sseUrl, {
-                withCredentials: true
-            });
+            const eventSource = new EventSource(getApiUrl(`/api/stream/${data.jobId}`));
             eventSourceRef.current = eventSource;
 
             let errorGraceTimer = null;
 
-            const clearErrorGrace = () => {
+            eventSource.addEventListener('open', () => {
                 if (errorGraceTimer) {
                     clearTimeout(errorGraceTimer);
                     errorGraceTimer = null;
                 }
-            };
-
-            ['open', 'progress', 'result'].forEach(type => {
-                eventSource.addEventListener(type, clearErrorGrace);
             });
 
             eventSource.addEventListener('progress', (e) => {
-                const res = JSON.parse(e.data);
-                const percent = Math.round((res.processed / res.total) * 100);
-                setProgressState(prev => ({
-                    ...prev,
-                    progress: percent,
-                    text: `PROCESSED ${res.processed} / ${res.total}: ${res.symbol} (${res.statusMsg})`
-                }));
+                if (errorGraceTimer) {
+                    clearTimeout(errorGraceTimer);
+                    errorGraceTimer = null;
+                }
+                if (!e.data) return;
+                try {
+                    const res = JSON.parse(e.data);
+                    const percent = res.total > 0 ? Math.round((res.processed / res.total) * 100) : 0;
+                    setProgressState(prev => ({
+                        ...prev,
+                        progress: percent,
+                        text: `PROCESSED ${res.processed} / ${res.total}: ${res.symbol} (${res.statusMsg || 'OK'})`
+                    }));
+                } catch (err) {
+                    console.error('Error parsing progress SSE:', err);
+                }
             });
 
             eventSource.addEventListener('scrape_error', (e) => {
-                const errData = JSON.parse(e.data);
-                setFailedStocks(prev => [...new Set([...prev, errData.symbol])]);
+                if (errorGraceTimer) {
+                    clearTimeout(errorGraceTimer);
+                    errorGraceTimer = null;
+                }
+                if (!e.data) return;
+                try {
+                    const errData = JSON.parse(e.data);
+                    setFailedStocks(prev => [...new Set([...prev, errData.symbol])]);
+                } catch (err) {
+                    console.error('Error parsing scrape_error SSE:', err);
+                }
             });
 
             eventSource.addEventListener('result', (e) => {
-                const stock = JSON.parse(e.data);
-                setAllResults(prev => {
-                    if (prev.some(item => item.symbol === stock.symbol)) return prev;
-                    return [...prev, stock];
-                });
+                if (errorGraceTimer) {
+                    clearTimeout(errorGraceTimer);
+                    errorGraceTimer = null;
+                }
+                if (!e.data) return;
+                try {
+                    const stock = JSON.parse(e.data);
+                    setAllResults(prev => {
+                        if (prev.some(item => item.symbol === stock.symbol)) return prev;
+                        return [...prev, stock];
+                    });
+                } catch (err) {
+                    console.error('Error parsing result SSE:', err);
+                }
             });
 
             eventSource.addEventListener('complete', (e) => {
-                clearErrorGrace();
+                if (errorGraceTimer) {
+                    clearTimeout(errorGraceTimer);
+                    errorGraceTimer = null;
+                }
                 eventSource.close();
                 setIsSubmitting(false);
 
@@ -174,7 +200,7 @@ export default function App() {
 
                 setTimeout(() => {
                     setProgressState(prev => ({ ...prev, active: false }));
-                }, 2000);
+                }, 3000);
             });
 
             eventSource.addEventListener('error', (e) => {
@@ -218,7 +244,7 @@ export default function App() {
     const handleRetryFailed = () => {
         if (failedStocks.length === 0) return;
         handleStartJob({
-            filters: ['Government of Singapore', 'Europacific Growth Fund', 'Goldman Sachs'],
+            filters: lastFilters,
             symbols: failedStocks.join(', '),
             useNifty100: false
         });

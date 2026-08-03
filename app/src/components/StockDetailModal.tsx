@@ -1,5 +1,6 @@
 import React from 'react';
 import { View, Text, StyleSheet, Modal, TouchableOpacity, ScrollView } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../context/ThemeContext';
 import { Stock } from '../types';
@@ -10,6 +11,7 @@ interface StockDetailModalProps {
 }
 
 export default function StockDetailModal({ stock, onClose }: StockDetailModalProps) {
+    const insets = useSafeAreaInsets();
     const { colors } = useTheme();
 
     if (!stock) return null;
@@ -45,6 +47,7 @@ export default function StockDetailModal({ stock, onClose }: StockDetailModalPro
             visible={!!stock}
             animationType="slide"
             transparent={true}
+            statusBarTranslucent={true}
             onRequestClose={onClose}
         >
             <TouchableOpacity 
@@ -53,7 +56,14 @@ export default function StockDetailModal({ stock, onClose }: StockDetailModalPro
                 onPress={onClose}
             >
                 <View 
-                    style={[styles.modalCard, { backgroundColor: colors.cardBg, borderColor: colors.cardBorder }]}
+                    style={[
+                        styles.modalCard, 
+                        { 
+                            backgroundColor: colors.cardBg, 
+                            borderColor: colors.cardBorder,
+                            paddingBottom: Math.max(insets.bottom, 16) + 16
+                        }
+                    ]}
                     onStartShouldSetResponder={() => true}
                 >
                     <View style={[styles.modalHeader, { borderBottomColor: colors.cardBorder }]}>

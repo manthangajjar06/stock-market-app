@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { View, StyleSheet, ScrollView, StatusBar, Text } from 'react-native';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import EventSource from 'react-native-sse';
 import Header from './src/components/Header';
 import ScrapeForm from './src/components/ScrapeForm';
@@ -18,6 +18,7 @@ import { Stock, MarketData, ScrapeJobParams, ProgressState } from './src/types';
 type SSECustomEvents = 'progress' | 'scrape_error' | 'result' | 'complete' | 'error' | 'open' | 'message';
 
 function MainAppContent() {
+    const insets = useSafeAreaInsets();
     const { colors, theme } = useTheme();
 
     const [isReady, setIsReady] = useState<boolean>(false);
@@ -26,6 +27,9 @@ function MainAppContent() {
     const [usMarket, setUsMarket] = useState<MarketData>({ loading: true });
     const [sgMarket, setSgMarket] = useState<MarketData>({ loading: true });
 
+    const [lastFilters, setLastFilters] = useState<string[]>([
+        'Government of Singapore', 'Europacific Growth Fund', 'Goldman Sachs'
+    ]);
     const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
     const [progressState, setProgressState] = useState<ProgressState>({
         active: false,
@@ -96,6 +100,7 @@ function MainAppContent() {
     }, []);
 
     const handleStartJob = async ({ filters, file, symbols, useNifty100 }: ScrapeJobParams) => {
+        setLastFilters(filters);
         clearErrorGrace();
         if (eventSourceRef.current) {
             eventSourceRef.current.close();
@@ -292,7 +297,7 @@ function MainAppContent() {
     const handleRetryFailed = () => {
         if (failedStocks.length === 0) return;
         handleStartJob({
-            filters: ['Government of Singapore', 'Europacific Growth Fund', 'Goldman Sachs'],
+            filters: lastFilters,
             symbols: failedStocks.join(', '),
             useNifty100: false,
             file: null
@@ -309,7 +314,7 @@ function MainAppContent() {
 
     return (
         <View style={[styles.container, { backgroundColor: colors.bgPrimary }]}>
-            <StatusBar barStyle={theme === 'dark' ? 'light-content' : 'dark-content'} backgroundColor={colors.bgSecondary} />
+            <StatusBar barStyle={theme === 'dark' ? 'light-content' : 'dark-content'} />
             
             <Header 
                 usMarket={usMarket}
@@ -317,7 +322,11 @@ function MainAppContent() {
                 onOpenSectorModal={handleOpenSectorModal}
             />
 
-            <ScrollView style={styles.scrollContent} showsVerticalScrollIndicator={false}>
+            <ScrollView 
+                style={styles.scrollContent} 
+                contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 24) + 16 }}
+                showsVerticalScrollIndicator={false}
+            >
                 <ScrapeForm 
                     onSubmitJob={handleStartJob}
                     isSubmitting={isSubmitting}

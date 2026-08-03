@@ -1,5 +1,6 @@
 import React from 'react';
 import { View, Text, StyleSheet, Modal, TouchableOpacity, ScrollView } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../context/ThemeContext';
 import { MarketData } from '../types';
@@ -11,6 +12,7 @@ interface SectorModalProps {
 }
 
 export default function SectorModal({ marketName, marketData, onClose }: SectorModalProps) {
+    const insets = useSafeAreaInsets();
     const { colors } = useTheme();
 
     if (!marketName) return null;
@@ -24,6 +26,7 @@ export default function SectorModal({ marketName, marketData, onClose }: SectorM
             visible={!!marketName}
             animationType="slide"
             transparent={true}
+            statusBarTranslucent={true}
             onRequestClose={onClose}
         >
             <TouchableOpacity 
@@ -32,7 +35,14 @@ export default function SectorModal({ marketName, marketData, onClose }: SectorM
                 onPress={onClose}
             >
                 <View 
-                    style={[styles.modalCard, { backgroundColor: colors.cardBg, borderColor: colors.cardBorder }]}
+                    style={[
+                        styles.modalCard, 
+                        { 
+                            backgroundColor: colors.cardBg, 
+                            borderColor: colors.cardBorder,
+                            paddingBottom: Math.max(insets.bottom, 16) + 16
+                        }
+                    ]}
                     onStartShouldSetResponder={() => true}
                 >
                     <View style={[styles.modalHeader, { borderBottomColor: colors.cardBorder }]}>
