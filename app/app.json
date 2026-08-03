@@ -12,6 +12,11 @@
     "android": {
       "package": "com.stockscreener.app",
       "usesCleartextTraffic": true
+    },
+    "extra": {
+      "eas": {
+        "projectId": "f28f506d-c2ca-46e1-8d38-87fef27732d9"
+      }
     }
   }
 }
