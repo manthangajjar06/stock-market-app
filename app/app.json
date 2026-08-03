@@ -17,6 +17,9 @@
       "eas": {
         "projectId": "f28f506d-c2ca-46e1-8d38-87fef27732d9"
       }
-    }
+    },
+    "plugins": [
+      "expo-font"
+    ]
   }
 }
