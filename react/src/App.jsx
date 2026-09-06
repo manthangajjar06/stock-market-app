@@ -8,6 +8,7 @@ import StockDetailModal from './components/StockDetailModal';
 import SectorModal from './components/SectorModal';
 import { ThemeProvider } from './context/ThemeContext';
 import { getApiUrl } from './config';
+import { getSessionId, getApiHeaders } from './services/session';
 
 export default function App() {
     const [allResults, setAllResults] = useState([]);
@@ -34,8 +35,13 @@ export default function App() {
 
     // Initial data fetch on load
     useEffect(() => {
+        const headers = getApiHeaders();
+
         // Load initial persistent results
-        fetch(getApiUrl('/api/results'), { credentials: 'include' })
+        fetch(getApiUrl('/api/results'), { 
+            headers,
+            credentials: 'include' 
+        })
             .then(res => res.ok ? res.json() : [])
             .then(data => {
                 if (Array.isArray(data) && data.length > 0) {
@@ -45,13 +51,19 @@ export default function App() {
             .catch(err => console.error('Failed to fetch results:', err));
 
         // Load US market data
-        fetch(getApiUrl('/api/us-market'), { credentials: 'include' })
+        fetch(getApiUrl('/api/us-market'), { 
+            headers,
+            credentials: 'include' 
+        })
             .then(res => res.ok ? res.json() : { error: true })
             .then(data => setUsMarket({ loading: false, ...data }))
             .catch(err => setUsMarket({ loading: false, error: true }));
 
         // Load SG market data
-        fetch(getApiUrl('/api/sg-market'), { credentials: 'include' })
+        fetch(getApiUrl('/api/sg-market'), { 
+            headers,
+            credentials: 'include' 
+        })
             .then(res => res.ok ? res.json() : { error: true })
             .then(data => setSgMarket({ loading: false, ...data }))
             .catch(err => setSgMarket({ loading: false, error: true }));
@@ -97,16 +109,24 @@ export default function App() {
         }
 
         try {
+            const sessionId = getSessionId();
+
             const response = await fetch(getApiUrl('/api/scrape'), {
                 method: 'POST',
                 body: formData,
+                headers: {
+                    'x-session-id': sessionId
+                },
                 credentials: 'include'
             });
 
             const data = await response.json();
             if (!response.ok) throw new Error(data.error || 'Failed to initiate job');
 
-            const eventSource = new EventSource(getApiUrl(`/api/stream/${data.jobId}`));
+            // Explicitly attach sessionId query param and enable withCredentials
+            // This guarantees cross-origin streaming works on Vercel -> Render even if 3rd-party cookies are blocked
+            const streamUrl = getApiUrl(`/api/stream/${data.jobId}?sessionId=${encodeURIComponent(sessionId)}`);
+            const eventSource = new EventSource(streamUrl, { withCredentials: true });
             eventSourceRef.current = eventSource;
 
             let errorGraceTimer = null;
@@ -204,13 +224,26 @@ export default function App() {
             });
 
             eventSource.addEventListener('error', (e) => {
+                // If the browser is still attempting to reconnect (readyState === 0 / CONNECTING),
+                // do not terminate immediately. Wait for genuine closure or timeout.
+                if (eventSource.readyState === EventSource.CONNECTING) {
+                    console.warn('SSE reconnecting...');
+                    return;
+                }
+
                 if (errorGraceTimer) return;
 
                 errorGraceTimer = setTimeout(() => {
+                    // Double check if connection re-established during grace period
+                    if (eventSource.readyState === EventSource.OPEN) {
+                        errorGraceTimer = null;
+                        return;
+                    }
+
                     eventSource.close();
                     setIsSubmitting(false);
                     setProgressState(prev => ({ ...prev, active: false }));
-                    if (e.data) {
+                    if (e && e.data) {
                         try {
                             setErrorMsg(JSON.parse(e.data).message);
                         } catch (err) {
@@ -235,7 +268,11 @@ export default function App() {
         setFailedStocks([]);
         setErrorMsg('');
         try {
-            await fetch(getApiUrl('/api/clear-cache'), { method: 'POST', credentials: 'include' });
+            await fetch(getApiUrl('/api/clear-cache'), { 
+                method: 'POST', 
+                headers: getApiHeaders(),
+                credentials: 'include' 
+            });
         } catch (err) {
             console.error('Failed to clear cache:', err);
         }
